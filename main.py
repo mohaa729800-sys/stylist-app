@@ -11,7 +11,6 @@ from fastapi.staticfiles import StaticFiles
 from huggingface_hub import InferenceClient
 from PIL import Image
 
-# 옷으로 분류되는 레이블
 CLOTHING_LABELS = {"Upper-clothes", "Skirt", "Pants", "Dress", "Belt", "Scarf"}
 
 HF_TOKEN = os.environ.get("HF_TOKEN", "")
@@ -27,7 +26,6 @@ app.add_middleware(
 
 
 def extract_clothing(image: Image.Image) -> Image.Image:
-    """HuggingFace API를 이용해 옷 영역만 남기고 배경·얼굴·신체를 투명하게 만든다."""
     image = image.convert("RGB")
 
     img_buf = io.BytesIO()
@@ -43,8 +41,17 @@ def extract_clothing(image: Image.Image) -> Image.Image:
     w, h = image.size
     combined_mask = np.zeros((h, w), dtype=np.uint8)
     for seg in segments:
-        if seg["label"] in CLOTHING_LABELS:
-            mask_arr = np.array(seg["mask"].convert("L"))
+        label = seg.label if hasattr(seg, "label") else seg["label"]
+        mask_raw = seg.mask if hasattr(seg, "mask") else seg["mask"]
+        if label in CLOTHING_LABELS:
+            if isinstance(mask_raw, bytes):
+                mask_img = Image.open(io.BytesIO(mask_raw)).convert("L")
+            else:
+                mask_img = mask_raw.convert("L")
+            mask_arr = np.array(mask_img)
+            if mask_arr.shape != (h, w):
+                mask_img = mask_img.resize((w, h), Image.NEAREST)
+                mask_arr = np.array(mask_img)
             combined_mask = np.maximum(combined_mask, mask_arr)
 
     rgba = image.convert("RGBA")
@@ -76,6 +83,7 @@ async def process_images(files: list[UploadFile] = File(...)):
     date_str = datetime.now().strftime("%Y-%m-%d")
     zip_buf = io.BytesIO()
     processed_count = 0
+    last_error = ""
 
     with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for file in files:
@@ -94,11 +102,12 @@ async def process_images(files: list[UploadFile] = File(...)):
                 zf.writestr(f"{date_str}/{base}_clothes.png", out_buf.read())
                 processed_count += 1
             except Exception as e:
+                last_error = str(e)
                 print(f"[오류] {file.filename}: {e}")
                 continue
 
     if processed_count == 0:
-        raise HTTPException(status_code=422, detail="처리 가능한 이미지가 없습니다.")
+        raise HTTPException(status_code=422, detail=f"처리 실패: {last_error}")
 
     zip_buf.seek(0)
     filename = f"clothes_{date_str}.zip"
