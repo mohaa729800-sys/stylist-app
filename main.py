@@ -1,18 +1,20 @@
+import base64
 import io
 import os
 import zipfile
 from datetime import datetime
 
 import numpy as np
+import requests
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from huggingface_hub import InferenceClient
 from PIL import Image
 
 CLOTHING_LABELS = {"Upper-clothes", "Skirt", "Pants", "Dress", "Belt", "Scarf"}
 HF_TOKEN = os.environ.get("HF_TOKEN", "")
+HF_API_URL = "https://api-inference.huggingface.co/models/mattmdjaga/segformer_b2_clothes"
 
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -25,19 +27,17 @@ def extract_clothing(image: Image.Image) -> Image.Image:
     image.save(img_buf, format="JPEG", quality=90)
     img_buf.seek(0)
 
-    client = InferenceClient(token=HF_TOKEN)
-    segments = client.image_segmentation(img_buf, model="mattmdjaga/segformer_b2_clothes")
+    headers = {"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "image/jpeg"}
+    resp = requests.post(HF_API_URL, headers=headers, data=img_buf.read(), timeout=60)
+    resp.raise_for_status()
+    segments = resp.json()
 
     w, h = image.size
     combined_mask = np.zeros((h, w), dtype=np.uint8)
     for seg in segments:
-        label = seg.label if hasattr(seg, "label") else seg["label"]
-        mask_raw = seg.mask if hasattr(seg, "mask") else seg["mask"]
-        if label in CLOTHING_LABELS:
-            if isinstance(mask_raw, bytes):
-                mask_img = Image.open(io.BytesIO(mask_raw)).convert("L")
-            else:
-                mask_img = mask_raw.convert("L")
+        if seg.get("label") in CLOTHING_LABELS:
+            mask_bytes = base64.b64decode(seg["mask"])
+            mask_img = Image.open(io.BytesIO(mask_bytes)).convert("L")
             mask_arr = np.array(mask_img)
             if mask_arr.shape != (h, w):
                 mask_img = mask_img.resize((w, h), Image.NEAREST)
