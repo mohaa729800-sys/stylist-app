@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stylist AI</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --black: #111;
+      --white: #fff;
+      --grey-light: #f5f5f5;
+      --grey-mid: #e0e0e0;
+      --grey-text: #888;
+      --radius: 14px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--grey-light);
+      color: var(--black);
+      min-height: 100svh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--white);
+      border-bottom: 1px solid var(--grey-mid);
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.5px; }
+    .badge {
+      background: var(--black);
+      color: var(--white);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 20px;
+      letter-spacing: 0.3px;
+    }
+
+    /* ── Layout ── */
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 28px 16px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ── Upload Zone ── */
+    .upload-zone {
+      background: var(--white);
+      border: 2px dashed var(--grey-mid);
+      border-radius: var(--radius);
+      padding: 44px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s;
+      user-select: none;
+    }
+    .upload-zone.drag-over {
+      border-color: var(--black);
+      background: #f0f0f0;
+    }
+    .upload-zone .emoji { font-size: 44px; margin-bottom: 14px; }
+    .upload-zone h2 { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+    .upload-zone p { font-size: 13px; color: var(--grey-text); }
+    #fileInput { display: none; }
+
+    /* ── Preview Grid ── */
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 10px;
+    }
+    .preview-item {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--grey-mid);
+    }
+    .preview-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .preview-item .del {
+      position: absolute;
+      top: 5px; right: 5px;
+      width: 22px; height: 22px;
+      background: rgba(0,0,0,.55);
+      color: #fff;
+      border: none;
+      border-radius: 50%;
+      font-size: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    /* ── Action Bar ── */
+    .action-bar {
+      display: flex;
+      gap: 10px;
+    }
+    .btn {
+      border: none;
+      border-radius: var(--radius);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 15px 20px;
+      transition: opacity 0.15s;
+    }
+    .btn:active { opacity: 0.75; }
+    .btn-outline {
+      background: var(--white);
+      border: 2px solid var(--grey-mid);
+      color: var(--black);
+      white-space: nowrap;
+    }
+    .btn-primary {
+      flex: 1;
+      background: var(--black);
+      color: var(--white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary:disabled { background: #bbb; cursor: not-allowed; }
+    .count-chip {
+      background: rgba(255,255,255,.25);
+      border-radius: 20px;
+      padding: 1px 9px;
+      font-size: 12px;
+    }
+
+    /* ── Progress ── */
+    .progress-card {
+      background: var(--white);
+      border-radius: var(--radius);
+      padding: 24px 20px;
+    }
+    .progress-label {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .progress-track {
+      background: var(--grey-mid);
+      border-radius: 99px;
+      height: 6px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      background: var(--black);
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      transition: width 0.4s ease;
+    }
+    .progress-sub {
+      font-size: 12px;
+      color: var(--grey-text);
+      margin-top: 10px;
+      text-align: center;
+    }
+
+    /* ── Result ── */
+    .result-card {
+      background: var(--white);
+      border-radius: var(--radius);
+      padding: 32px 20px;
+      text-align: center;
+    }
+    .result-card .tick { font-size: 46px; margin-bottom: 12px; }
+    .result-card h3 { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+    .result-card p { font-size: 13px; color: var(--grey-text); margin-bottom: 22px; line-height: 1.6; }
+    .btn-download {
+      display: inline-block;
+      background: var(--black);
+      color: var(--white);
+      text-decoration: none;
+      border-radius: var(--radius);
+      padding: 14px 36px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    /* ── Error ── */
+    .error-card {
+      background: #fff2f2;
+      border: 1px solid #ffc9c9;
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      font-size: 13px;
+      color: #c0392b;
+    }
+
+    /* ── Mobile ── */
+    @media (max-width: 420px) {
+      .upload-zone { padding: 32px 14px; }
+      .preview-grid { grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Stylist AI</h1>
+  <span class="badge">옷만 추출</span>
+</header>
+
+<main>
+
+  <!-- 업로드 존 -->
+  <div class="upload-zone" id="zone">
+    <div class="emoji">👗</div>
+    <h2>이미지를 여기에 드래그하거나 탭하세요</h2>
+    <p>JPG · PNG · WEBP 지원 &nbsp;|&nbsp; 여러 장 동시 업로드 가능</p>
+    <input type="file" id="fileInput" multiple accept="image/*" />
+  </div>
+
+  <!-- 미리보기 -->
+  <div class="preview-grid" id="grid"></div>
+
+  <!-- 실행 버튼 (파일 있을 때만 표시) -->
+  <div class="action-bar" id="actionBar" style="display:none">
+    <button class="btn btn-outline" id="clearBtn">전체 삭제</button>
+    <button class="btn btn-primary" id="processBtn">
+      옷만 추출하기
+      <span class="count-chip" id="cntBadge">0</span>
+    </button>
+  </div>
+
+  <!-- 진행 상태 -->
+  <div class="progress-card" id="progressCard" style="display:none">
+    <div class="progress-label">
+      <span id="progMsg">AI가 분석 중이에요…</span>
+      <span id="progPct">0%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progFill"></div>
+    </div>
+    <p class="progress-sub" id="progSub"></p>
+  </div>
+
+  <!-- 오류 -->
+  <div class="error-card" id="errorCard" style="display:none"></div>
+
+  <!-- 결과 -->
+  <div class="result-card" id="resultCard" style="display:none">
+    <div class="tick">✅</div>
+    <h3>추출 완료!</h3>
+    <p id="resultMsg"></p>
+    <a class="btn-download" id="dlLink" href="#">ZIP 다운로드</a>
+  </div>
+
+</main>
+
+<script>
+  const zone       = document.getElementById('zone');
+  const fileInput  = document.getElementById('fileInput');
+  const grid       = document.getElementById('grid');
+  const actionBar  = document.getElementById('actionBar');
+  const processBtn = document.getElementById('processBtn');
+  const clearBtn   = document.getElementById('clearBtn');
+  const cntBadge   = document.getElementById('cntBadge');
+  const progressCard = document.getElementById('progressCard');
+  const progFill   = document.getElementById('progFill');
+  const progMsg    = document.getElementById('progMsg');
+  const progPct    = document.getElementById('progPct');
+  const progSub    = document.getElementById('progSub');
+  const errorCard  = document.getElementById('errorCard');
+  const resultCard = document.getElementById('resultCard');
+  const dlLink     = document.getElementById('dlLink');
+
+  let files = [];
+
+  // ── Drag & Drop ──────────────────────────────────────────────────────────
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    addFiles([...e.dataTransfer.files]);
+  });
+  zone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { addFiles([...fileInput.files]); fileInput.value = ''; });
+
+  // ── File Management ───────────────────────────────────────────────────────
+  function addFiles(newFiles) {
+    const imgs = newFiles.filter(f => f.type.startsWith('image/'));
+    files = [...files, ...imgs];
+    render();
+  }
+
+  function render() {
+    grid.innerHTML = '';
+    files.forEach((f, i) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'preview-item';
+
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(f);
+
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '✕';
+      del.onclick = ev => { ev.stopPropagation(); files.splice(i, 1); render(); };
+
+      wrap.append(img, del);
+      grid.appendChild(wrap);
+    });
+
+    cntBadge.textContent = files.length;
+    actionBar.style.display = files.length ? 'flex' : 'none';
+    resultCard.style.display = 'none';
+    errorCard.style.display = 'none';
+  }
+
+  clearBtn.addEventListener('click', () => { files = []; render(); });
+
+  // ── Progress Animation ────────────────────────────────────────────────────
+  const STEPS = [
+    [0,  20, 'AI가 옷 영역을 분석하고 있어요…'],
+    [20, 50, '얼굴·발·손을 제거하는 중…'],
+    [50, 75, '배경을 투명하게 만드는 중…'],
+    [75, 90, '이미지를 ZIP으로 묶는 중…'],
+  ];
+
+  function setProgress(pct, msg, sub = '') {
+    progFill.style.width = pct + '%';
+    progPct.textContent  = pct + '%';
+    if (msg) progMsg.textContent = msg;
+    progSub.textContent = sub;
+  }
+
+  // ── Process ───────────────────────────────────────────────────────────────
+  processBtn.addEventListener('click', async () => {
+    if (!files.length) return;
+
+    processBtn.disabled = true;
+    progressCard.style.display = 'block';
+    resultCard.style.display   = 'none';
+    errorCard.style.display    = 'none';
+    setProgress(0, 'AI가 분석 중이에요…');
+
+    // fake progress while waiting
+    let pct = 0;
+    let stepIdx = 0;
+    const ticker = setInterval(() => {
+      const step = STEPS[stepIdx] || STEPS[STEPS.length - 1];
+      const [, max, msg] = step;
+      if (pct < max) {
+        pct = Math.min(pct + (Math.random() * 4 + 1), max);
+        setProgress(Math.floor(pct), msg);
+      } else if (stepIdx < STEPS.length - 1) {
+        stepIdx++;
+      }
+    }, 600);
+
+    try {
+      const form = new FormData();
+      files.forEach(f => form.append('files', f));
+
+      const res = await fetch('/process', { method: 'POST', body: form });
+
+      clearInterval(ticker);
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: '알 수 없는 오류' }));
+        throw new Error(err.detail || '서버 오류');
+      }
+
+      setProgress(100, '완료!', '');
+
+      const blob = await res.blob();
+      const url  = URL.createObjectURL(blob);
+      const today = new Date().toISOString().split('T')[0];
+
+      dlLink.href     = url;
+      dlLink.download = `clothes_${today}.zip`;
+
+      document.getElementById('resultMsg').innerHTML =
+        `<strong>${files.length}장</strong>의 사진에서 옷만 추출했어요.<br>` +
+        `ZIP 파일 안에 <strong>${today}/</strong> 폴더로 정리되어 있어요.`;
+
+      setTimeout(() => {
+        progressCard.style.display = 'none';
+        resultCard.style.display   = 'block';
+      }, 600);
+
+    } catch (e) {
+      clearInterval(ticker);
+      progressCard.style.display = 'none';
+      errorCard.style.display    = 'block';
+      errorCard.textContent      = '오류: ' + e.message;
+    } finally {
+      processBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
