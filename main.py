@@ -20,8 +20,13 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 def extract_clothing(image: Image.Image) -> Image.Image:
     image = image.convert("RGB")
+
+    img_buf = io.BytesIO()
+    image.save(img_buf, format="JPEG", quality=90)
+    img_buf.seek(0)
+
     client = InferenceClient(token=HF_TOKEN)
-    segments = client.image_segmentation(image, model="mattmdjaga/segformer_b2_clothes")
+    segments = client.image_segmentation(img_buf, model="mattmdjaga/segformer_b2_clothes")
 
     w, h = image.size
     combined_mask = np.zeros((h, w), dtype=np.uint8)
